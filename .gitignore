@@ -17,3 +17,6 @@ bin/
 
 # Downloaded CI artifacts
 releases/
+
+# TrendyKey test output
+trendykey/e2e/

@@ -1,6 +1,6 @@
 import pytest
 
-from sinhala_keyboard.engine import Composer, transliterate
+from trendykey.engine import Composer, transliterate
 
 CASES = [
     ("ammaa", "අම්මා"),

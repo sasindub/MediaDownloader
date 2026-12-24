@@ -1,0 +1,30 @@
+TRENDYKEY - PLEASE READ BEFORE OPENING
+
+1. Drag TrendyKey into the Applications folder shown here, then open it
+   from Applications.
+
+2. The first time, macOS blocks it because the app is not signed with a
+   paid Apple certificate.
+
+   macOS 15 or newer
+     a. Open TrendyKey, then click Done on the warning.
+     b. Open System Settings > Privacy & Security and scroll down.
+     c. Click Open Anyway next to TrendyKey, and confirm.
+
+   macOS 14 or older
+     a. Right click TrendyKey and choose Open, then Open again.
+
+3. TrendyKey asks for Accessibility access. It needs this to turn your
+   typing into Sinhala in other apps.
+     System Settings > Privacy & Security > Accessibility > TrendyKey: on
+
+4. Look for the TrendyKey icon in the menu bar at the top right.
+   Type ammaa in any app. Option + ` switches Sinhala on and off.
+
+After installing a newer version, remove TrendyKey from the Accessibility
+list with the minus button and add it again.
+
+TrendyKey never saves or sends what you type.
+
+Sasindu Bandara
+Follow for more

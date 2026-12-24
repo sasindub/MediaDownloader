@@ -1,0 +1,96 @@
+name: TrendyKey
+
+# Builds the Windows and Mac installers, then types into real browsers
+# with the packaged apps before anything can be released.
+on:
+  push:
+    branches: ["**"]
+    paths: ["trendykey/**", ".github/workflows/trendykey.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: trendykey
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt pytest pyinstaller playwright
+      - run: python -m pytest -q tests
+      - name: Build
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --no-progress -y }
+          ./packaging/build_windows.ps1
+      - name: Install with the real installer
+        shell: pwsh
+        run: |
+          Start-Process -Wait dist\TrendyKey-Windows-Setup.exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/LOG=setup.log"
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\TrendyKey\TrendyKey.exe")) { Get-Content setup.log; exit 1 }
+          Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run | Select-Object TrendyKey
+      - name: Type in Chrome
+        shell: pwsh
+        run: python tests/e2e_browser.py "$env:LOCALAPPDATA\Programs\TrendyKey\TrendyKey.exe" chrome
+      - name: Type in Edge
+        if: always()
+        shell: pwsh
+        run: |
+          Stop-Process -Name TrendyKey -Force -ErrorAction SilentlyContinue
+          python tests/e2e_browser.py "$env:LOCALAPPDATA\Programs\TrendyKey\TrendyKey.exe" msedge
+      - name: Uninstall leaves nothing behind
+        shell: pwsh
+        run: |
+          Start-Process -Wait "$env:LOCALAPPDATA\Programs\TrendyKey\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES"
+          Start-Sleep 3
+          if (Test-Path "$env:LOCALAPPDATA\Programs\TrendyKey\TrendyKey.exe") { exit 1 }
+          if ((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).TrendyKey) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows
+          path: |
+            trendykey/dist/*.exe
+            trendykey/e2e/*.png
+
+  macos:
+    name: macOS (Apple Silicon)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt pytest pyinstaller playwright
+      - run: python -m pytest -q tests
+      - name: Build
+        run: ./packaging/build_macos.sh
+      - name: Copy the app out of the DMG
+        run: |
+          hdiutil attach dist/TrendyKey-macOS-arm64.dmg -nobrowse -mountpoint /tmp/tk
+          cp -R /tmp/tk/TrendyKey.app /Applications/
+          hdiutil detach /tmp/tk
+          file /Applications/TrendyKey.app/Contents/MacOS/TrendyKey
+      - name: Type in Chrome
+        run: python tests/e2e_browser.py /Applications/TrendyKey.app/Contents/MacOS/TrendyKey chrome
+      - name: Type in WebKit (Safari's engine)
+        if: always()
+        run: |
+          pkill TrendyKey || true
+          playwright install webkit
+          python tests/e2e_browser.py /Applications/TrendyKey.app/Contents/MacOS/TrendyKey webkit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos
+          path: |
+            trendykey/dist/*.dmg
+            trendykey/e2e/*.png

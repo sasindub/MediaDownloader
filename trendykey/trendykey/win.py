@@ -44,6 +44,10 @@ VK_OEM_3 = 0xC0         # ` and ~ on US layouts
 # Tag on every event we inject, so the hook can let our own keys through.
 _MAGIC = 0x5131_4B42
 
+# An unassigned key. Pressing it while Alt is held stops Windows from
+# treating the hotkey as a lone Alt tap, which would open the menu bar.
+VK_MASK = 0xE8
+
 ULONG_PTR = ctypes.c_size_t
 LRESULT = ctypes.c_ssize_t
 
@@ -153,11 +157,12 @@ def send_edit(backspaces, text):
         user32.SendInput(len(events), array, ctypes.sizeof(INPUT))
 
 
-class SinhalaKeyboard:
+class Keyboard:
     """Owns the hooks. Call start(), then stop() to remove them."""
 
     def __init__(self, on_toggle=None):
         self.enabled = True
+        self.running = False
         self.on_toggle = on_toggle
         self.composer = Composer()
         self._window = None
@@ -174,9 +179,10 @@ class SinhalaKeyboard:
     # public API
 
     def start(self):
-        self._thread = threading.Thread(target=self._run, name="sinhala-hook", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="trendykey-hook", daemon=True)
         self._thread.start()
         self._ready.wait(5)
+        return self.running
 
     def stop(self):
         if self._thread_id:
@@ -188,7 +194,8 @@ class SinhalaKeyboard:
         self.enabled = bool(value)
         self.composer.reset()
         if self.on_toggle:
-            self.on_toggle(self.enabled)
+            # Off the hook thread: Windows drops hooks that answer slowly.
+            threading.Thread(target=self.on_toggle, args=(self.enabled,), daemon=True).start()
 
     def toggle(self):
         self.set_enabled(not self.enabled)
@@ -200,9 +207,10 @@ class SinhalaKeyboard:
         module = kernel32.GetModuleHandleW(None)
         self._kb_hook = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._kb_proc, module, 0)
         self._mouse_hook = user32.SetWindowsHookExW(WH_MOUSE_LL, self._mouse_proc, module, 0)
+        self.running = bool(self._kb_hook)
         self._ready.set()
         if not self._kb_hook:
-            raise ctypes.WinError(ctypes.get_last_error())
+            return
         msg = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             pass
@@ -234,6 +242,8 @@ class SinhalaKeyboard:
 
         # Alt + ` switches between Sinhala and English.
         if vk == VK_OEM_3 and alt and not ctrl:
+            mask = (INPUT * 2)(_key(VK_MASK), _key(VK_MASK, up=True))
+            user32.SendInput(2, mask, ctypes.sizeof(INPUT))
             self.toggle()
             return True
 
